@@ -854,20 +854,20 @@ $("posIn").onchange=async e=>{
     <div class="actions"><button class="btn" id="ipCancel">Cancel</button><button class="btn g" id="ipOk">Import</button></div>`);
   $("ipCancel").onclick=closeModal;
   $("ipOk").onclick=()=>{
-    const bid=$("ipBook").value, b=BOOKS[bid], bk=bookData(bid); let add=0,upd=0,keep=0,skip=0,sol=0;
+    const bid=$("ipBook").value, b=BOOKS[bid], bk=bookData(bid); let add=0,upd=0,keep=0,skip=0,sol=0,longer=0;
     for(const p of list){
       const n=+p.n; let fen=p.fen;
       if(!n||n<1||n>b.max){ skip++; continue; }
       try{ fen=new Chess(fen).fen(); }catch(x){ skip++; continue; }
       const cur=bk[n], line=lineFromSol(fen,p.sol);
       if(line) sol++;
-      if(!cur){ bk[n]={fen,line}; add++; }
-      else if(cur.fen===fen){ if(!cur.line&&line) cur.line=line; keep++; }
-      else { bk[n]={fen,line}; upd++; }
+      if(!cur){ bk[n]={fen,line,sol:p.sol||null}; add++; }
+      else if(cur.fen===fen){ if(p.sol) cur.sol=p.sol; if(line && (!cur.line || line.length>cur.line.length)){ if(cur.line) longer++; cur.line=line; } keep++; }
+      else { bk[n]={fen,line,sol:p.sol||null}; upd++; }
     }
     save(); closeModal(); renderHome();
     modal(`<h3>Done ✓</h3><div class="kv"><span>New</span><b>${add}</b></div><div class="kv"><span>Changed (solution reset)</span><b>${upd}</b></div>
-      <div class="kv"><span>Unchanged</span><b>${keep}</b></div><div class="kv"><span>Skipped (no number / invalid)</span><b>${skip}</b></div><div class="kv"><span>With solution (ready to train)</span><b>${sol}</b></div>
+      <div class="kv"><span>Unchanged</span><b>${keep}</b></div><div class="kv"><span>Skipped (no number / invalid)</span><b>${skip}</b></div><div class="kv"><span>With solution (ready to train)</span><b>${sol}</b></div><div class="kv"><span>Short solutions completed</span><b>${longer}</b></div>
       <p class="note">${sol?"Puzzles with a solution are ready — tap Start. ":""}Any without a solution: tap "Enter solutions" on that section.</p>
       <div class="actions"><button class="btn g" id="ipClose">OK</button></div>`);
     $("ipClose").onclick=closeModal;
