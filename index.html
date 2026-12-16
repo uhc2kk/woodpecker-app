@@ -20,8 +20,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
-.wrap{max-width:620px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom))}
-#trainer .boardbox,#solve .boardbox{width:min(100%, calc(100svh - 330px));margin:0 auto}
+.wrap{max-width:620px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 26px) 12px calc(16px + env(safe-area-inset-bottom))}
+#trainer:not(.hidden),#solve:not(.hidden){min-height:calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 52px);display:flex;flex-direction:column;justify-content:center}
+#trainer .boardbox,#solve .boardbox{width:min(100%, calc(100svh - 360px));margin:0 auto}
 .hidden{display:none!important}
 h1{font-size:22px;margin:6px 0 2px;font-weight:800;letter-spacing:.2px}
 h2{font-size:17px;margin:18px 0 8px}
