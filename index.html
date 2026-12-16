@@ -206,6 +206,7 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
     <div class="toggle"><span>Sound</span><div class="sw" data-k="sound"></div></div>
     <div class="toggle"><span>Auto-advance after a solve</span><div class="sw" data-k="autoNext"></div></div>
     <div class="toggle"><span>Show legal move dots</span><div class="sw" data-k="dots"></div></div>
+    <div class="toggle"><span>Play the full book line (beyond ✓)</span><div class="sw" data-k="fullLine"></div></div>
     <div class="toggle" style="border:0"><span>Coordinates</span><div class="sw" data-k="coords"></div></div>
   </div>
   <div class="card">
@@ -288,7 +289,7 @@ function load(){
   let s=null;
   try{ s=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){ s=null; }
   if(!s) s={custom:{},prog:{},settings:{}};
-  s.custom=s.custom||{}; s.prog=s.prog||{}; s.book=s.book||{}; s.settings=Object.assign({sound:true,autoNext:true,dots:true,coords:true},s.settings||{});
+  s.custom=s.custom||{}; s.prog=s.prog||{}; s.book=s.book||{}; s.settings=Object.assign({sound:true,autoNext:true,dots:true,coords:true,fullLine:true},s.settings||{});
   return s;
 }
 let DB=load();
@@ -316,7 +317,9 @@ function getSet(id){
     const sec=SEC[id], bk=bookData(sec.book), p=DB.prog[id];
     const nums = secStarted(p) ? p.list : secNums(sec,true);
     return {id,name:sec.name,badge:sec.badge,ch:sec.ch,book:true,sec,nums,
-            p:nums.map(n=>Object.assign({num:n,pre:null},bk[n]||{fen:null,line:null}))};
+            p:nums.map(n=>{ const e=Object.assign({num:n,pre:null},bk[n]||{fen:null,line:null});
+              if(DB.settings.fullLine && e.full && e.line && e.full.length>e.line.length) e.line=e.full;
+              return e; })};
   }
   const c=DB.custom[id]; if(!c) return null;
   return {id,name:c.name,badge:"b-cus",ch:"★",p:c.p,custom:true};
@@ -843,20 +846,23 @@ $("posIn").onchange=async e=>{
     <div class="actions"><button class="btn" id="ipCancel">Cancel</button><button class="btn g" id="ipOk">Import</button></div>`);
   $("ipCancel").onclick=closeModal;
   $("ipOk").onclick=()=>{
-    const bid=$("ipBook").value, b=BOOKS[bid], bk=bookData(bid); let add=0,upd=0,keep=0,skip=0,sol=0,longer=0;
+    const bid=$("ipBook").value, b=BOOKS[bid], bk=bookData(bid); let add=0,upd=0,keep=0,skip=0,sol=0,longer=0,ext=0;
     for(const p of list){
       const n=+p.n; let fen=p.fen;
       if(!n||n<1||n>b.max){ skip++; continue; }
       try{ fen=new Chess(fen).fen(); }catch(x){ skip++; continue; }
       const cur=bk[n], line=lineFromSol(fen,p.sol);
+      let full=lineFromSol(fen,p.sol_full);
+      if(full && line && full.slice(0,line.length).join()!==line.join()) full=null;   // must extend the ✓ line
+      if(full && line && full.length<=line.length) full=null;
       if(line) sol++;
-      if(!cur){ bk[n]={fen,line,sol:p.sol||null}; add++; }
-      else if(cur.fen===fen){ if(p.sol) cur.sol=p.sol; if(line && (!cur.line || line.length>cur.line.length)){ if(cur.line) longer++; cur.line=line; } keep++; }
-      else { bk[n]={fen,line,sol:p.sol||null}; upd++; }
+      if(!cur){ bk[n]={fen,line,sol:p.sol||null,full}; add++; if(full) ext++; }
+      else if(cur.fen===fen){ if(p.sol) cur.sol=p.sol; if(full){ cur.full=full; ext++; } if(line && (!cur.line || line.length>cur.line.length)){ if(cur.line) longer++; cur.line=line; } keep++; }
+      else { bk[n]={fen,line,sol:p.sol||null,full}; upd++; if(full) ext++; }
     }
     save(); closeModal(); renderHome();
     modal(`<h3>Done ✓</h3><div class="kv"><span>New</span><b>${add}</b></div><div class="kv"><span>Changed (solution reset)</span><b>${upd}</b></div>
-      <div class="kv"><span>Unchanged</span><b>${keep}</b></div><div class="kv"><span>Skipped (no number / invalid)</span><b>${skip}</b></div><div class="kv"><span>With solution (ready to train)</span><b>${sol}</b></div><div class="kv"><span>Short solutions completed</span><b>${longer}</b></div>
+      <div class="kv"><span>Unchanged</span><b>${keep}</b></div><div class="kv"><span>Skipped (no number / invalid)</span><b>${skip}</b></div><div class="kv"><span>With solution (ready to train)</span><b>${sol}</b></div><div class="kv"><span>Short solutions completed</span><b>${longer}</b></div><div class="kv"><span>With longer full book line</span><b>${ext}</b></div>
       <p class="note">${sol?"Puzzles with a solution are ready — tap Start. ":""}Any without a solution: tap "Enter solutions" on that section.</p>
       <div class="actions"><button class="btn g" id="ipClose">OK</button></div>`);
     $("ipClose").onclick=closeModal;
