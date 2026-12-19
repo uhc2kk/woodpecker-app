@@ -143,12 +143,7 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
   <div class="row"><div class="grow"><h1>🪶 Woodpecker</h1><p class="sub">Solve the same set again and again, faster each time.</p></div>
     <button class="btn sm" id="btnSettings" title="Settings">⚙️</button></div>
   <div id="bookList"></div>
-  <button class="btn g" id="btnImportPos" style="width:100%;margin:4px 0 10px">📥 Import positions (JSON from Diagramma Ajratgich)</button>
   <div id="setList"></div>
-  <div class="row wrapx" style="margin-top:6px">
-    <button class="btn grow" id="btnImport">📄 Import PGN</button>
-    <button class="btn grow" id="btnEditor">✏️ Add puzzle</button>
-  </div>
   <div class="card" style="margin-top:14px">
     <b>How the method works</b>
     <p class="note" style="margin:6px 0 0">1) Solve the whole set from start to finish. In the first cycle don't rush — aim for accuracy.<br>2) When a cycle is done, rest for a day.<br>3) In the next cycle, try to solve the same puzzles in about half the previous time.<br>4) Usually 7 cycles. The puzzle order is always the same.<br>A wrong move marks the puzzle as failed, but you keep going until you find the right line.</p>
@@ -245,6 +240,14 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
     <div class="seg" id="hintSeg"><button data-h="off">Off</button><button data-h="piece">Piece</button><button data-h="move">Move</button><button data-h="full">Full</button></div>
     <p class="note" id="hintNote"></p>
     <div class="seg" id="hintCol"><button data-c="red">🔴 Red</button><button data-c="gold">🟡 Gold</button></div>
+  </div>
+  <div class="card">
+    <b>Add puzzles</b>
+    <button class="btn g" id="btnImportPos" style="width:100%;margin:10px 0 8px">📥 Import positions (JSON)</button>
+    <div class="row wrapx">
+      <button class="btn grow" id="btnImport">📄 Import PGN</button>
+      <button class="btn grow" id="btnEditor">✏️ Add puzzle</button>
+    </div>
   </div>
   <div class="card">
     <b>Backup</b>
@@ -721,7 +724,7 @@ function renderBooks(){
         </div>
       </div>`;
     }
-    if(bid==="wp1" && !total) h+=`<p class="note" style="margin:-2px 0 8px">No positions yet. Make the JSON in Diagramma Ajratgich (tab 2), then tap "Import positions" below.</p>`;
+    if(bid==="wp1" && !total) h+=`<p class="note" style="margin:-2px 0 8px">No positions yet. Make the JSON in Diagramma Ajratgich (tab 2), then tap ⚙️ Settings → "Import positions".</p>`;
   }
   return h;
 }
@@ -809,15 +812,15 @@ function edDraw(){ const tmp={board:()=>{ const b=[]; for(let r=8;r>=1;r--){ con
 function edFromFen(fen){ const c=new Chess(fen); E.grid={}; const b=c.board(); for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f]; if(p) E.grid[FILES[f]+(8-r)]=p.color+p.type;} E.turn=c.turn(); edDraw(); }
 function edMoves(){ const h=E.chess.history(); $("edMoves").textContent= h.length? h.join("  ") : "No moves yet"; }
 function openEditor(){
-  E.fix=null; E.stage=1; E.grid={}; E.turn="w"; edBoard.setFlip(false); edBoard.clearMarks();
+  E.fromSettings=false; E.fix=null; E.stage=1; E.grid={}; E.turn="w"; edBoard.setFlip(false); edBoard.clearMarks();
   $("edStage1").classList.remove("hidden"); $("edStage1b").classList.remove("hidden"); $("edStage2").classList.add("hidden"); $("edStep").textContent="Step 1: set up the position";
   const codes=["wk","wq","wr","wb","wn","wp","x","bk","bq","br","bb","bn","bp"];
   $("palette").innerHTML=codes.map(c=>c==="x"?`<button class="eraser ${E.pal==="x"?"on":""}" data-p="x">🧽</button>`:`<button data-p="${c}" class="${E.pal===c?"on":""}" style="background-image:url('${PIECES[c]}')"></button>`).join("");
   $("palette").querySelectorAll("button").forEach(b=>b.onclick=()=>{ E.pal=b.dataset.p; $("palette").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); });
   edDraw(); show("editor");
 }
-$("btnEditor").onclick=openEditor;
-$("edBack").onclick=()=>{ if(E.fix&&E.fix.back==="solve"){ E.fix=null; show("solve"); svLoad(); } else goHome(); };
+$("btnEditor").onclick=()=>{ openEditor(); E.fromSettings=true; };
+$("edBack").onclick=()=>{ if(E.fix&&E.fix.back==="solve"){ E.fix=null; show("solve"); svLoad(); } else if(E.fromSettings){ E.fromSettings=false; renderSettings(); show("settings"); } else goHome(); };
 $("edTurn").onclick=()=>{ E.turn=E.turn==="w"?"b":"w"; edDraw(); };
 $("edFlip").onclick=()=>{ edBoard.setFlip(!edBoard.flip); edDraw(); };
 $("edClear").onclick=()=>{ E.grid={}; edDraw(); };
