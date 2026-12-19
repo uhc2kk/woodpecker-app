@@ -233,7 +233,8 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
     <div class="toggle"><span>Auto-advance after a solve</span><div class="sw" data-k="autoNext"></div></div>
     <div class="toggle"><span>Show legal move dots</span><div class="sw" data-k="dots"></div></div>
     <div class="toggle"><span>Play the full book line (beyond ✓)</span><div class="sw" data-k="fullLine"></div></div>
-    <div class="toggle" style="border:0"><span>Coordinates</span><div class="sw" data-k="coords"></div></div>
+    <div class="toggle"><span>Coordinates</span><div class="sw" data-k="coords"></div></div>
+    <div class="toggle" style="border:0"><span>Show the goal (Mate in 2, Win the queen…)</span><div class="sw" data-k="goal"></div></div>
   </div>
   <div class="card">
     <b>Hint button</b>
@@ -329,7 +330,7 @@ function load(){
   let s=null;
   try{ s=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){ s=null; }
   if(!s) s={custom:{},prog:{},settings:{}};
-  s.custom=s.custom||{}; s.prog=s.prog||{}; s.book=s.book||{}; s.settings=Object.assign({sound:true,autoNext:true,dots:true,coords:true,fullLine:true,hint:"piece",hintColor:"red"},s.settings||{});
+  s.custom=s.custom||{}; s.prog=s.prog||{}; s.book=s.book||{}; s.settings=Object.assign({sound:true,autoNext:true,dots:true,coords:true,fullLine:true,hint:"piece",hintColor:"red",goal:true},s.settings||{});
   return s;
 }
 let DB=load();
@@ -554,7 +555,7 @@ function loadPuzzle(i){
   T.chess=new Chess(T.puzzle.fen);
   T.me = T.puzzle.pre ? (T.chess.turn()==="w"?"b":"w") : T.chess.turn();
   board.setFlip(T.me==="b"); board.clearMarks(); board.select(null); board.setPosition(T.chess);
-  setStatus("", T.me==="w"?"White to move":"Black to move","Find the best move");
+  setStatus("", T.me==="w"?"White to move":"Black to move",goalText());
   updateStats(); updateTitle();
   $("btnNext").classList.add("hidden"); $("btnSolution").disabled=false; T.hint=0; board.clearHint(); hintBtn();
   if(T.puzzle.pre){ setTimeout(()=>{ playMove(T.puzzle.pre); T.busy=false; },450); } else { markCheck(); T.busy=false; }
@@ -569,6 +570,30 @@ function setStatus(kind,msg,sub){
   $("sDot").style.background = T.me==="w"?"#fff":"#000"; $("sDot").style.borderColor = T.me==="w"?"#000":"#888";
   $("sMsg").innerHTML=esc(msg)+(sub?`<small>${esc(sub)}</small>`:"");
 }
+const PV={p:1,n:3,b:3,r:5,q:9};
+function puzzleGoal(p){
+  if(!p||!p.line||!p.line.length) return null;
+  try{
+    const c=new Chess(p.fen); if(p.pre) c.move({from:p.pre.slice(0,2),to:p.pre.slice(2,4),promotion:p.pre[4]});
+    const me=c.turn(); let net=0, gotQ=false, gotR=false, promo=false, myMoves=0;
+    for(const u of p.line){
+      const m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}); const mine=m.color===me; if(mine) myMoves++;
+      const v=(m.captured?PV[m.captured]:0)+(m.promotion?PV[m.promotion]-1:0);
+      net+= mine? v : -v;
+      if(mine&&m.captured==="q") gotQ=true; if(mine&&m.captured==="r") gotR=true; if(mine&&m.promotion) promo=true;
+    }
+    if(c.isCheckmate()) return myMoves===1?"Mate in 1":`Mate in ${myMoves}`;
+    if(gotQ&&net>=6) return "Win the queen";
+    if(promo&&net>=4) return "Promote a pawn";
+    if(gotR&&net>=4) return "Win a rook";
+    if(gotR&&net>=1&&net<=3) return "Win the exchange";
+    if(net>=3) return "Win a piece";
+    if(net>=1) return "Win material";
+    if(c.isStalemate()||c.isThreefoldRepetition()) return "Save the game (draw)";
+    return "Find the best move";
+  }catch(e){ return null; }
+}
+function goalText(){ return (DB.settings.goal && puzzleGoal(T.puzzle)) || "Find the best move"; }
 function expected(){ return T.puzzle.line[T.step]; }
 function isPromo(chess,from,to){ const p=chess.get(from); return p&&p.type==="p"&&(to[1]==="8"||to[1]==="1"); }
 function askPromo(color){
