@@ -263,7 +263,7 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
     <b>Book data</b>
     <div id="bookAdmin" class="note" style="margin-top:6px"></div>
   </div>
-  <p class="note" style="text-align:center;margin-top:16px">Chess pieces: cburnett (CC BY-SA 3.0). Sounds: original.</p>
+  <p class="note" style="text-align:center;margin-top:16px">Chess pieces: cburnett (CC BY-SA 3.0). Sounds: original. Goal analysis: Stockfish 19 (GPLv3, stockfishchess.org).</p>
 </section>
 
 </div>
@@ -642,20 +642,90 @@ function setStatus(kind,msg,sub){
   $("sMsg").innerHTML=esc(msg)+(sub?`<small>${esc(sub)}</small>`:"");
 }
 const PV={p:1,n:3,b:3,r:5,q:9};
-const GOALV="g2|";
+const GOALV="g3|";
 function goalKey(p){ return GOALV+p.fen+"|"+(p.pre||"")+"|"+p.line.join(" "); }
 let GW=null, GQ=[], GBUSY=false;
 function goalWorker(){
   if(GW!==null) return GW;
   try{ const src="self.window=self;\n"+$("chessjs").textContent+"\n"+$("goalw").textContent;
        GW=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
-       GW.onmessage=e=>{ const {key,g}=e.data; DB.goals=DB.goals||{}; DB.goals[key]=g||"Find the best move"; save(); GBUSY=false;
-         if(T.puzzle && !T.done && T.step===0 && goalKey(T.puzzle)===key) setStatus("", T.me==="w"?"White to move":"Black to move",goalText());
-         goalPump(); };
+       GW.onmessage=e=>{ const {key,g}=e.data; goalDone(key,g); };
   }catch(err){ GW=false; }
   return GW;
 }
-function goalPump(){ if(GBUSY||!GQ.length) return; const w=goalWorker(); if(!w) return; const it=GQ.shift(); if(DB.goals&&it.key in DB.goals){ goalPump(); return; } GBUSY=true; w.postMessage(it); }
+/* ---- Stockfish (GPLv3) in a worker, used only to label each puzzle's goal ---- */
+let SF=null, SFREADY=null;
+function sfInit(){
+  if(SF!==null) return SFREADY;
+  if(!location.protocol.startsWith("http")||typeof WebAssembly!=="object"){ SF=false; return SFREADY=Promise.resolve(false); }
+  try{ SF=new Worker("stockfish-19-lite-single.js"); }catch(e){ SF=false; return SFREADY=Promise.resolve(false); }
+  SFREADY=new Promise(res=>{
+    const t=setTimeout(()=>{ SF=false; res(false); },20000);
+    const h=e=>{ if(String(e.data).startsWith("readyok")){ clearTimeout(t); SF.removeEventListener("message",h); res(true); } };
+    SF.addEventListener("message",h); SF.onerror=()=>{ clearTimeout(t); SF=false; res(false); };
+    SF.postMessage("uci"); SF.postMessage("setoption name Hash value 16"); SF.postMessage("isready");
+  });
+  return SFREADY;
+}
+function sfAnalyse(fen){
+  return new Promise(res=>{
+    let last=null, done=false; const fin=v=>{ if(done) return; done=true; SF.removeEventListener("message",h); res(v); };
+    const h=e=>{ const l=String(e.data); if(l.startsWith("info")&&l.includes(" score ")&&l.includes(" pv ")) last=l; if(l.startsWith("bestmove")) fin(last); };
+    SF.addEventListener("message",h);
+    setTimeout(()=>{ try{ SF.postMessage("stop"); }catch(e){} setTimeout(()=>fin(last),500); },12000);
+    SF.postMessage("ucinewgame"); SF.postMessage("position fen "+fen); SF.postMessage("go depth 18 movetime 2500");
+  });
+}
+const PVAL={p:1,n:3,b:3,r:5,q:9};
+function mCount(c){ const n={w:{p:0,n:0,b:0,r:0,q:0},b:{p:0,n:0,b:0,r:0,q:0}}; for(const row of c.board()) for(const x of row) if(x&&x.type!=="k") n[x.color][x.type]++; return n; }
+const mVal=n=>n.p+3*n.n+3*n.b+5*n.r+9*n.q;
+async function engineGoal(p){
+  const c=new Chess(p.fen); if(p.pre) c.move({from:p.pre.slice(0,2),to:p.pre.slice(2,4),promotion:p.pre[4]});
+  const me=c.turn(), op=me==="w"?"b":"w", start=mCount(c); let my=0;
+  for(const u of p.line){ const m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}); if(m.color===me) my++; }
+  if(c.isCheckmate()) return `Mate in ${my}`;
+  if(c.isStalemate()) return "Save the game (draw)";
+  const info=await sfAnalyse(c.fen()); if(!info) return null;
+  const sc=info.match(/score (cp|mate) (-?\d+)/), pv=(info.match(/ pv (.+)$/)||[,""])[1].trim().split(/\s+/);
+  const stm=c.turn();
+  if(sc&&sc[1]==="mate"){ const M=+sc[2]; if((stm===me&&M>0)||(stm!==me&&M<0)) return `Mate in ${my+Math.abs(M)}`; }
+  // material at the last quiet point of the engine line (not in the middle of an exchange)
+  const snap=()=>{ const e=mCount(c), oL={}, mL={}; for(const t in PVAL){ oL[t]=start[op][t]-e[op][t]; mL[t]=start[me][t]-e[me][t]; }
+                   return {e,oL,mL,net:(mVal(start[op])-mVal(e[op]))-(mVal(start[me])-mVal(e[me]))}; };
+  let best=snap();
+  for(let i=0;i<Math.min(pv.length,16);i++){
+    let m; try{ m=c.move({from:pv[i].slice(0,2),to:pv[i].slice(2,4),promotion:pv[i][4]}); }catch(e){ break; }
+    const nx=pv[i+1]; let nextCap=false;
+    if(nx){ try{ const t=c.move({from:nx.slice(0,2),to:nx.slice(2,4),promotion:nx[4]}); nextCap=!!(t.captured||t.promotion); c.undo(); }catch(e){} }
+    if(!nextCap) best=snap();
+  }
+  const {e,oL,mL,net}=best;
+  if(oL.q>mL.q && net>=3) return "Win the queen";
+  if(e[me].q>start[me].q && net>=4) return "Promote a pawn";
+  if(oL.r>mL.r && net>=4) return "Win a rook";
+  if(oL.r>mL.r && net>=1) return "Win the exchange";
+  if(net>=3) return "Win a piece";
+  if(net>=1) return "Win material";
+  const cp=sc&&sc[1]==="cp" ? (stm===me?+sc[2]:-sc[2]) : 0;
+  if(cp>=250) return "Get a winning position";
+  if(Math.abs(cp)<=60 && mVal(start[op])-mVal(start[me])>=3) return "Save the game (draw)";
+  return "Find the best move";
+}
+function goalDone(key,g){
+  DB.goals=DB.goals||{}; DB.goals[key]=g||"Find the best move"; save(); GBUSY=false;
+  if(T.puzzle && !T.done && T.step===0 && goalKey(T.puzzle)===key) setStatus("", T.me==="w"?"White to move":"Black to move",goalText());
+  goalPump();
+}
+function goalPump(){
+  if(GBUSY||!GQ.length) return; GBUSY=true;
+  sfInit().then(ok=>{
+    const it=GQ.shift(); if(!it){ GBUSY=false; return; }
+    if(DB.goals&&it.key in DB.goals){ GBUSY=false; goalPump(); return; }
+    if(ok){ engineGoal(it.p).catch(()=>null).then(g=>goalDone(it.key,g)); return; }
+    const w=goalWorker(); if(!w){ GBUSY=false; return; }
+    w.postMessage(it);
+  });
+}
 function goalRequest(p,urgent){
   if(!p||!p.line||!p.line.length) return; const key=goalKey(p); if(DB.goals&&key in DB.goals) return;
   if(GQ.some(x=>x.key===key)) return; const it={key,p:{fen:p.fen,pre:p.pre||null,line:p.line}};
