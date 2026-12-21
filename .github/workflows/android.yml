@@ -35,9 +35,21 @@ jobs:
           cp -r ../../../../../../android-res/* .
           sed -i 's/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName "1.0"/versionName "1.${{ github.run_number }}"/' ../../../build.gradle
           grep -n "version" ../../../build.gradle
+          cat >> ../../../build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  fixed {
+                      storeFile file("${rootDir}/../../android-res-key/debug.keystore")
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+              buildTypes { debug { signingConfig signingConfigs.fixed } }
+          }
+          GRADLE
       - name: Build APK
         run: |
-          mkdir -p ~/.android && cp android-res-key/debug.keystore ~/.android/debug.keystore
           cd build/android
           chmod +x gradlew
           for i in 1 2 3 4; do ./gradlew assembleDebug --no-daemon && break; echo "retry $i"; sleep 90; done
