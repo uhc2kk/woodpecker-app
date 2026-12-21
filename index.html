@@ -1044,7 +1044,22 @@ function renderSettings(){
   $("bookAdmin").querySelectorAll("[data-bkdel]").forEach(b=>b.onclick=()=>{ if(confirm("Delete ALL positions and solutions of this book? Download a backup first!")){ delete DB.book[b.dataset.bkdel]; for(const s of BOOKS[b.dataset.bkdel].sections) delete DB.prog[s.id]; save(); renderSettings(); } });
   $("customList").querySelectorAll("[data-reset]").forEach(b=>b.onclick=()=>{ if(confirm("Erase this set's results?")){ delete DB.prog[b.dataset.reset]; save(); toast("Reset done"); } });
 }
-$("btnExport").onclick=()=>{
+async function nativeExport(name,text){
+  const C=window.Capacitor; if(!(C&&C.isNativePlatform&&C.isNativePlatform())) return false;
+  const call=(pl,m,o)=> (C.Plugins&&C.Plugins[pl]&&C.Plugins[pl][m]) ? C.Plugins[pl][m](o) : C.nativePromise(pl,m,o);
+  try{
+    const r=await call("Filesystem","writeFile",{path:name,data:text,directory:"CACHE",encoding:"utf8"});
+    await call("Share","share",{title:"Woodpecker backup",url:r.uri,dialogTitle:"Save or send backup"});
+    return true;
+  }catch(e){
+    if(String(e&&e.message||e).toLowerCase().includes("cancel")) return true;
+    try{ await navigator.clipboard.writeText(text); toast("Backup copied to clipboard — paste it into Telegram Saved Messages"); return true; }catch(_){}
+    toast("Backup failed: "+(e&&e.message||e)); return true;
+  }
+}
+$("btnExport").onclick=async()=>{
+  const name="woodpecker-backup-"+new Date().toISOString().slice(0,10)+".json";
+  if(await nativeExport(name,JSON.stringify(DB))) return;
   const blob=new Blob([JSON.stringify(DB)],{type:"application/json"}); const a=document.createElement("a");
   a.href=URL.createObjectURL(blob); a.download="woodpecker-backup-"+new Date().toISOString().slice(0,10)+".json"; document.body.appendChild(a); a.click(); a.remove();
 };
@@ -1188,7 +1203,7 @@ window.addEventListener("pagehide",save);
 renderHome();
 </script>
 <script>
-if("serviceWorker" in navigator && location.protocol.startsWith("http")){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
+if("serviceWorker" in navigator && location.protocol.startsWith("http") && !(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
 try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
 </script>
 </body>
