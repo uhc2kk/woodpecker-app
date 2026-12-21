@@ -2,7 +2,7 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ["index.html", "stockfish-19-lite-single.*", "android-res/**", ".github/workflows/android.yml"]
+    paths: ["index.html", "stockfish-19-lite-single.*", "android-res/**", "android-res-key/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -37,6 +37,7 @@ jobs:
           grep -n "version" ../../../build.gradle
       - name: Build APK
         run: |
+          mkdir -p ~/.android && cp android-res-key/debug.keystore ~/.android/debug.keystore
           cd build/android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
