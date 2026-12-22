@@ -269,6 +269,11 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
     <div id="customList" class="note" style="margin-top:6px"></div>
   </div>
   <div class="card">
+    <b>Progress history</b>
+    <p class="note" style="margin:4px 0 6px">Erase the cycles of one section or one part. Positions and solutions stay.</p>
+    <div id="progAdmin"></div>
+  </div>
+  <div class="card">
     <b>Book data</b>
     <div id="bookAdmin" class="note" style="margin-top:6px"></div>
   </div>
@@ -1058,8 +1063,25 @@ $("edSave").onclick=()=>{
 $("btnSettings").onclick=()=>{ renderSettings(); show("settings"); };
 $("stBack").onclick=goHome;
 const HINT_NOTES={off:"No hint button — solve on your own.",piece:"Highlights the piece to move. Tap again to see where it goes.",move:"Shows the next move with an arrow. You still play it yourself.",full:"Plays the whole solution line on the board."};
+function renderProgAdmin(){
+  const rows=[];
+  for(const [id,p] of Object.entries(DB.prog)){
+    const sec=SEC[id]; if(!sec) continue;
+    if(!(secStarted(p)||(p.hist&&p.hist.length))) continue;
+    const last=p.hist&&p.hist.length?p.hist[p.hist.length-1]:null;
+    rows.push({id,order:(sec.parent?1:0)+sec.from*10,
+      html:`<div class="row" style="padding:7px 0;border-top:1px solid #3a3835"><span class="grow"><b>${esc(sec.name)}</b><br><span class="note">Cycle ${p.cycle}${p.list?` · ${Math.min(p.idx,p.list.length)}/${p.list.length}`:""}${last?` · last ${Math.round(last.ok/last.n*100)}%`:""}</span></span><button class="btn sm" data-preset="${esc(id)}">🗑 Erase</button></div>`});
+  }
+  rows.sort((a,b)=>a.order-b.order);
+  $("progAdmin").innerHTML=rows.length?rows.map(r=>r.html).join(""):`<p class="note">No progress yet.</p>`;
+  $("progAdmin").querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.preset; if(!confirm(`Erase all cycles of "${SEC[id].name}"?`)) return;
+    delete DB.prog[id]; save(); renderProgAdmin(); renderHome(); toast("Erased");
+  });
+}
 function renderSettings(){
   document.querySelectorAll("#hintSeg button").forEach(b=>{ b.classList.toggle("on",DB.settings.hint===b.dataset.h); b.onclick=()=>{ DB.settings.hint=b.dataset.h; save(); renderSettings(); }; });
+  renderProgAdmin();
   document.querySelectorAll("#chunkSeg button").forEach(b=>{ b.classList.toggle("on",String(DB.settings.chunk||0)===b.dataset.z); b.onclick=()=>{ DB.settings.chunk=+b.dataset.z; save(); renderSettings(); renderHome(); }; });
   document.querySelectorAll("#hintCol button").forEach(b=>{ b.classList.toggle("on",DB.settings.hintColor===b.dataset.c); b.onclick=()=>{ DB.settings.hintColor=b.dataset.c; save(); renderSettings(); }; });
   $("hintNote").textContent=HINT_NOTES[DB.settings.hint]+(DB.settings.hint==="off"?"":" Using it counts the puzzle as a mistake, so it comes back in review.");
