@@ -96,6 +96,12 @@ h2{font-size:17px;margin:18px 0 8px}
 .hintfx .arr{stroke:rgba(var(--h1),.9);stroke-width:.16;stroke-linecap:round;fill:none;filter:drop-shadow(0 0 .08px rgba(var(--hs),1));stroke-dasharray:12;stroke-dashoffset:12;animation:hxDraw .5s ease-out .55s forwards}
 .hintfx .head{fill:rgba(var(--h1),.95);opacity:0;animation:hxFade .2s ease-out 1s forwards}
 @keyframes hxDraw{to{stroke-dashoffset:0}}@keyframes hxFade{to{opacity:1}}
+.chunks{margin-top:10px}.chlab{font-size:13px;color:var(--mut);font-weight:700;margin-bottom:6px}
+.chrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.chip{border:0;border-radius:10px;background:#3a3835;color:var(--txt);font:inherit;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 3px 0 #252321;touch-action:manipulation}
+.chip b{font-size:14px}.chip span{font-size:11px;color:var(--mut)}
+.chip.good{background:#3d5a2a}.chip.mid{background:#5a4a24}.chip.low{background:#5a2e2a}
+.chip.good span,.chip.mid span,.chip.low span{color:#e6e2dc}
 .seg{display:flex;background:#2a2826;border-radius:10px;padding:3px;gap:3px;margin-top:8px}
 .seg button{flex:1;border:0;background:transparent;color:#bab9b8;font:inherit;font-weight:700;padding:9px 4px;border-radius:8px}
 .seg button.on{background:var(--green);color:#fff}
@@ -241,6 +247,9 @@ label.lb{display:block;color:var(--mut);font-size:12.5px;margin:10px 0 4px}
     <div class="seg" id="hintSeg"><button data-h="off">Off</button><button data-h="piece">Piece</button><button data-h="move">Move</button><button data-h="full">Full</button></div>
     <p class="note" id="hintNote"></p>
     <div class="seg" id="hintCol"><button data-c="red">🔴 Red</button><button data-c="gold">🟡 Gold</button></div>
+    <b style="display:block;margin-top:14px">Practice in parts</b>
+    <div class="seg" id="chunkSeg"><button data-z="0">Off</button><button data-z="25">25</button><button data-z="50">50</button></div>
+    <p class="note">Split each section into parts with their own cycles. Master a part (80%+), then move on.</p>
   </div>
   <div class="card">
     <b>Add puzzles</b>
@@ -400,7 +409,7 @@ function load(){
   let s=null;
   try{ s=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){ s=null; }
   if(!s) s={custom:{},prog:{},settings:{}};
-  s.custom=s.custom||{}; s.prog=s.prog||{}; s.book=s.book||{}; s.settings=Object.assign({sound:true,autoNext:true,dots:true,coords:true,fullLine:true,hint:"piece",hintColor:"red",goal:true},s.settings||{});
+  s.custom=s.custom||{}; s.prog=s.prog||{}; s.book=s.book||{}; s.settings=Object.assign({sound:true,autoNext:true,dots:true,coords:true,fullLine:true,hint:"piece",hintColor:"red",goal:true,chunk:50},s.settings||{});
   return s;
 }
 let DB=load();
@@ -416,6 +425,13 @@ const BOOKS={
     {id:"wp2x",name:"All exercises",ch:"2",badge:"b-all",from:1,to:1000}]},
 };
 const SEC={}; for(const [bid,b] of Object.entries(BOOKS)) for(const s of b.sections) SEC[s.id]={...s,book:bid};
+/* chunks: practice a section in parts of 25 or 50 puzzles, each with its own cycles */
+const CHUNKS={};
+for(const [bid,b] of Object.entries(BOOKS)) for(const s of b.sections) for(const size of [25,50]){
+  const list=CHUNKS[s.id+"/"+size]=[];
+  for(let f=s.from; f<=s.to; f+=size){ const t=Math.min(s.to,f+size-1), id=`${s.id}~${f}-${t}`;
+    SEC[id]={...s,id,book:bid,from:f,to:t,name:`${s.name} ${f}–${t}`,parent:s.id}; list.push(id); }
+}
 function bookData(bid){ return DB.book[bid]||(DB.book[bid]={}); }
 function secNums(sec,onlyReady){
   const bk=bookData(sec.book), out=[];
@@ -885,6 +901,7 @@ function renderBooks(){
         ${ready?`<button class="btn ${started?"g":""} sm" data-go="${id}">${started?"Continue":"Start"}</button>`:""}</div>
         ${started?`<div class="bar"><i class="ok" style="width:${ok/n*100}%"></i><i class="bad" style="width:${bad/n*100}%"></i></div>`:`<div class="bar"><i class="ok" style="width:${ready/size*100}%"></i><i style="background:var(--gold);width:${todo/size*100}%"></i></div>`}
         ${hist?`<div class="hist">${hist}</div>`:""}
+        ${ready&&DB.settings.chunk?chunkChips(id):""}
         <div class="row wrapx" style="margin-top:8px">
           ${todo?`<button class="btn sm" data-solve="${id}">✍️ Enter solutions (${todo})</button>`:""}
           ${lastFails.length?`<button class="btn sm" data-drill="${id}">Last cycle mistakes (${lastFails.length})</button>`:""}
@@ -894,6 +911,17 @@ function renderBooks(){
     if(bid==="wp1" && !total) h+=`<p class="note" style="margin:-2px 0 8px">No positions yet. Make the JSON in Diagramma Ajratgich (tab 2), then tap ⚙️ Settings → "Import positions".</p>`;
   }
   return h;
+}
+function chunkChips(id){
+  const ids=CHUNKS[id+"/"+DB.settings.chunk]||[]; if(ids.length<2) return "";
+  return `<div class="chunks"><div class="chlab">Practice in parts</div><div class="chrow">${ids.map(cid=>{
+    const sec=SEC[cid], ready=secNums(sec,true).length; if(!ready) return "";
+    const p=DB.prog[cid], st=secStarted(p)||(p&&p.hist&&p.hist.length);
+    const last=p&&p.hist&&p.hist.length?p.hist[p.hist.length-1]:null;
+    const pct=last?Math.round(last.ok/last.n*100):null;
+    let sub = !p||!st ? `${ready} puzzles` : `C${p.cycle}${p.idx>0?` · ${Math.min(p.idx,(p.list||[]).length)}/${(p.list||[]).length}`:""}${pct!=null?` · ${pct}%`:""}`;
+    const cls = pct==null?"":pct>=80?"good":pct>=50?"mid":"low";
+    return `<button class="chip ${cls}" data-go="${cid}"><b>${sec.from}–${sec.to}</b><span>${sub}</span></button>`; }).join("")}</div></div>`;
 }
 function renderHome(){
   $("bookList").innerHTML=renderBooks();
@@ -1032,6 +1060,7 @@ $("stBack").onclick=goHome;
 const HINT_NOTES={off:"No hint button — solve on your own.",piece:"Highlights the piece to move. Tap again to see where it goes.",move:"Shows the next move with an arrow. You still play it yourself.",full:"Plays the whole solution line on the board."};
 function renderSettings(){
   document.querySelectorAll("#hintSeg button").forEach(b=>{ b.classList.toggle("on",DB.settings.hint===b.dataset.h); b.onclick=()=>{ DB.settings.hint=b.dataset.h; save(); renderSettings(); }; });
+  document.querySelectorAll("#chunkSeg button").forEach(b=>{ b.classList.toggle("on",String(DB.settings.chunk||0)===b.dataset.z); b.onclick=()=>{ DB.settings.chunk=+b.dataset.z; save(); renderSettings(); renderHome(); }; });
   document.querySelectorAll("#hintCol button").forEach(b=>{ b.classList.toggle("on",DB.settings.hintColor===b.dataset.c); b.onclick=()=>{ DB.settings.hintColor=b.dataset.c; save(); renderSettings(); }; });
   $("hintNote").textContent=HINT_NOTES[DB.settings.hint]+(DB.settings.hint==="off"?"":" Using it counts the puzzle as a mistake, so it comes back in review.");
   document.querySelectorAll(".sw").forEach(s=>{ s.classList.toggle("on",!!DB.settings[s.dataset.k]); s.onclick=()=>{ DB.settings[s.dataset.k]=!DB.settings[s.dataset.k]; save(); renderSettings(); board.drawSquares(); edBoard.drawSquares(); }; });
@@ -1040,7 +1069,7 @@ function renderSettings(){
   $("customList").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ if(confirm("Delete this set?")){ delete DB.custom[b.dataset.del]; delete DB.prog[b.dataset.del]; save(); renderSettings(); } });
   $("bookAdmin").innerHTML=Object.entries(BOOKS).map(([bid,b])=>{ const bk=bookData(bid), n=Object.keys(bk).length, r=Object.values(bk).filter(x=>x.line).length;
     return `<div class="row" style="padding:6px 0"><span class="grow">${esc(b.name)} · ${n} positions · ${r} ready</span>${n?`<button class="btn sm" data-bkreset="${bid}">Reset cycles</button><button class="btn sm" data-bkdel="${bid}">🗑</button>`:""}</div>`; }).join("");
-  $("bookAdmin").querySelectorAll("[data-bkreset]").forEach(b=>b.onclick=()=>{ if(confirm("Erase all cycle results for this book? Positions and solutions stay.")){ for(const s of BOOKS[b.dataset.bkreset].sections) delete DB.prog[s.id]; save(); toast("Reset done"); } });
+  $("bookAdmin").querySelectorAll("[data-bkreset]").forEach(b=>b.onclick=()=>{ if(confirm("Erase all cycle results for this book? Positions and solutions stay.")){ for(const s of BOOKS[b.dataset.bkreset].sections) for(const k of Object.keys(DB.prog)) if(k===s.id||k.startsWith(s.id+"~")) delete DB.prog[k]; save(); toast("Reset done"); } });
   $("bookAdmin").querySelectorAll("[data-bkdel]").forEach(b=>b.onclick=()=>{ if(confirm("Delete ALL positions and solutions of this book? Download a backup first!")){ delete DB.book[b.dataset.bkdel]; for(const s of BOOKS[b.dataset.bkdel].sections) delete DB.prog[s.id]; save(); renderSettings(); } });
   $("customList").querySelectorAll("[data-reset]").forEach(b=>b.onclick=()=>{ if(confirm("Erase this set's results?")){ delete DB.prog[b.dataset.reset]; save(); toast("Reset done"); } });
 }
